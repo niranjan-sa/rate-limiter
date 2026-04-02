@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rate Limiter Algorithms - Interactive Demo</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --surface2: #334155;
+    --border: #475569;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --green: #4ade80;
+    --red: #f87171;
+    --yellow: #fbbf24;
+    --purple: #a78bfa;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.5;
+  }
+
+  header {
+    background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 1.5rem 2rem;
+    text-align: center;
+  }
+  header h1 { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; }
+  header h1 span { color: var(--accent); }
+  header p { color: var(--muted); font-size: 0.9rem; margin-top: 0.3rem; }
+
+  .container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 1.5rem;
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    gap: 1.5rem;
+  }
+
+  /* ─── Sidebar / Config Panel ─── */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem;
+  }
+  .panel h2 {
+    font-size: 1rem;
+    color: var(--accent);
+    margin-bottom: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .panel h2::before { content: ''; display: inline-block; width: 3px; height: 16px; background: var(--accent); border-radius: 2px; }
+
+  label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 0.25rem; margin-top: 0.75rem; }
+  label:first-of-type { margin-top: 0; }
+
+  select, input[type="number"], input[type="range"] {
+    width: 100%;
+    padding: 0.5rem 0.6rem;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 0.9rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  select:focus, input:focus { border-color: var(--accent); }
+
+  .algo-info {
+    margin-top: 1rem;
+    padding: 0.75rem;
+    background: var(--bg);
+    border-radius: 8px;
+    font-size: 0.8rem;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+  .algo-info strong { color: var(--text); }
+
+  .btn-row { display: flex; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }
+
+  button {
+    padding: 0.5rem 1rem;
+    border: none;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  button:active { transform: scale(0.97); }
+
+  .btn-primary { background: var(--accent); color: #0f172a; }
+  .btn-primary:hover { background: #7dd3fc; }
+  .btn-green { background: var(--green); color: #0f172a; }
+  .btn-green:hover { background: #86efac; }
+  .btn-red { background: var(--red); color: #0f172a; }
+  .btn-red:hover { background: #fca5a5; }
+  .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  .btn-outline:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-purple { background: var(--purple); color: #0f172a; }
+  .btn-purple:hover { background: #c4b5fd; }
+
+  /* ─── Main Area ─── */
+  .main-area { display: flex; flex-direction: column; gap: 1.5rem; }
+
+  /* Status Bar */
+  .status-bar {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+  .stat-card {
+    flex: 1;
+    min-width: 140px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem;
+    text-align: center;
+  }
+  .stat-card .stat-value {
+    font-size: 1.8rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat-card .stat-label { font-size: 0.75rem; color: var(--muted); margin-top: 0.2rem; }
+  .stat-allowed .stat-value { color: var(--green); }
+  .stat-rejected .stat-value { color: var(--red); }
+  .stat-total .stat-value { color: var(--accent); }
+  .stat-rate .stat-value { color: var(--yellow); }
+
+  /* Live Log */
+  .log-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1rem;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 260px;
+  }
+  .log-panel h2 {
+    font-size: 1rem;
+    color: var(--accent);
+    margin-bottom: 0.75rem;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .log-panel h2::before { content: ''; display: inline-block; width: 3px; height: 16px; background: var(--accent); border-radius: 2px; }
+
+  #log {
+    flex: 1;
+    overflow-y: auto;
+    font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+    font-size: 0.8rem;
+    line-height: 1.7;
+    padding: 0.5rem;
+    background: var(--bg);
+    border-radius: 8px;
+    max-height: 350px;
+  }
+  .log-entry { padding: 0.1rem 0.4rem; border-radius: 4px; }
+  .log-allowed { color: var(--green); }
+  .log-rejected { color: var(--red); }
+  .log-info { color: var(--accent); }
+  .log-warn { color: var(--yellow); }
+  .log-bench { color: var(--purple); }
+
+  /* Visualization */
+  .viz-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1rem;
+  }
+  .viz-panel h2 {
+    font-size: 1rem;
+    color: var(--accent);
+    margin-bottom: 0.75rem;
+    display: flex; align-items: center; gap: 0.4rem;
+  }
+  .viz-panel h2::before { content: ''; display: inline-block; width: 3px; height: 16px; background: var(--accent); border-radius: 2px; }
+
+  .bar-chart {
+    display: flex;
+    gap: 3px;
+    align-items: flex-end;
+    height: 80px;
+    padding: 0.5rem;
+    background: var(--bg);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .bar {
+    flex: 1;
+    min-width: 3px;
+    max-width: 12px;
+    border-radius: 2px 2px 0 0;
+    transition: height 0.15s;
+  }
+  .bar.allowed { background: var(--green); }
+  .bar.rejected { background: var(--red); }
+
+  /* Benchmark Panel */
+  .bench-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem;
+  }
+  .bench-panel h2 {
+    font-size: 1rem; color: var(--purple); margin-bottom: 0.75rem;
+    display: flex; align-items: center; gap: 0.4rem;
+  }
+  .bench-panel h2::before { content: ''; display: inline-block; width: 3px; height: 16px; background: var(--purple); border-radius: 2px; }
+
+  .bench-results {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+  .bench-card {
+    background: var(--bg);
+    border-radius: 8px;
+    padding: 0.75rem;
+    text-align: center;
+  }
+  .bench-card .bench-value { font-size: 1.2rem; font-weight: 700; color: var(--purple); }
+  .bench-card .bench-label { font-size: 0.7rem; color: var(--muted); }
+
+  /* How It Works */
+  .how-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem;
+  }
+  .how-panel h2 {
+    font-size: 1rem; color: var(--yellow); margin-bottom: 0.75rem;
+    display: flex; align-items: center; gap: 0.4rem;
+  }
+  .how-panel h2::before { content: ''; display: inline-block; width: 3px; height: 16px; background: var(--yellow); border-radius: 2px; }
+  .how-panel p { font-size: 0.82rem; color: var(--muted); line-height: 1.7; }
+  .how-panel ul { font-size: 0.82rem; color: var(--muted); line-height: 1.7; padding-left: 1.2rem; margin-top: 0.3rem; }
+  .how-panel .tag { display: inline-block; background: var(--surface2); color: var(--accent); font-size: 0.72rem; padding: 0.15rem 0.45rem; border-radius: 4px; font-weight: 600; }
+  .how-panel .pro { color: var(--green); }
+  .how-panel .con { color: var(--red); }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .container { grid-template-columns: 1fr; }
+  }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span>Rate Limiter</span> Algorithms &mdash; Interactive Demo</h1>
+  <p>Learn how different rate limiting strategies work by experimenting in real time</p>
+</header>
+
+<div class="container">
+  <!-- ────── Sidebar ────── -->
+  <div style="display:flex;flex-direction:column;gap:1.25rem;">
+    <div class="panel">
+      <h2>Algorithm Configuration</h2>
+
+      <label for="algo">Algorithm</label>
+      <select id="algo" onchange="onAlgoChange()">
+        <option value="fixed_window">Fixed Window</option>
+        <option value="token_bucket">Token Bucket</option>
+        <option value="leaky_bucket">Leaky Bucket</option>
+        <option value="sliding_window">Sliding Window Log</option>
+      </select>
+
+      <label id="lbl1" for="param1">Max Requests</label>
+      <input type="number" id="param1" value="10" min="1" max="10000">
+
+      <label id="lbl2" for="param2">Window (ms)</label>
+      <input type="number" id="param2" value="2000" min="1" max="60000">
+
+      <div class="algo-info" id="algoInfo"></div>
+
+      <div class="btn-row">
+        <button class="btn-primary" onclick="configure()" style="flex:1">Configure</button>
+        <button class="btn-outline" onclick="resetLimiter()">Reset</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Send Requests</h2>
+
+      <label>Single Request</label>
+      <button class="btn-green" onclick="sendOne()" style="width:100%">Send 1 Request</button>
+
+      <label for="burstCount">Burst Size</label>
+      <input type="number" id="burstCount" value="20" min="1" max="1000">
+      <div class="btn-row" style="margin-top:0.5rem">
+        <button class="btn-red" onclick="sendBurst()" style="flex:1">Send Burst</button>
+      </div>
+
+      <label>Auto-fire (1 req every N ms)</label>
+      <div class="btn-row">
+        <button class="btn-outline" id="autoBtn" onclick="toggleAuto()" style="flex:1">Start Auto-fire</button>
+        <input type="number" id="autoInterval" value="100" min="10" max="5000" style="width:80px">
+      </div>
+    </div>
+
+    <div class="panel bench-panel">
+      <h2>Benchmark</h2>
+      <label for="benchThreads">Threads</label>
+      <input type="number" id="benchThreads" value="4" min="1" max="64">
+      <label for="benchReqs">Total Requests</label>
+      <input type="number" id="benchReqs" value="100000" min="100" max="2000000">
+      <div class="btn-row">
+        <button class="btn-purple" onclick="runBenchmark()" style="flex:1" id="benchBtn">Run Benchmark</button>
+      </div>
+      <div class="bench-results" id="benchResults" style="display:none">
+        <div class="bench-card"><div class="bench-value" id="bThroughput">-</div><div class="bench-label">req/s</div></div>
+        <div class="bench-card"><div class="bench-value" id="bElapsed">-</div><div class="bench-label">elapsed (ms)</div></div>
+        <div class="bench-card"><div class="bench-value" id="bAllowed">-</div><div class="bench-label">allowed</div></div>
+        <div class="bench-card"><div class="bench-value" id="bRejected">-</div><div class="bench-label">rejected</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ────── Main Area ────── -->
+  <div class="main-area">
+    <div class="status-bar">
+      <div class="stat-card stat-allowed">
+        <div class="stat-value" id="sAllowed">0</div>
+        <div class="stat-label">Allowed</div>
+      </div>
+      <div class="stat-card stat-rejected">
+        <div class="stat-value" id="sRejected">0</div>
+        <div class="stat-label">Rejected</div>
+      </div>
+      <div class="stat-card stat-total">
+        <div class="stat-value" id="sTotal">0</div>
+        <div class="stat-label">Total Sent</div>
+      </div>
+      <div class="stat-card stat-rate">
+        <div class="stat-value" id="sRate">0%</div>
+        <div class="stat-label">Accept Rate</div>
+      </div>
+    </div>
+
+    <div class="viz-panel">
+      <h2>Request Timeline</h2>
+      <div class="bar-chart" id="barChart"></div>
+    </div>
+
+    <div class="log-panel">
+      <h2>Live Log</h2>
+      <div id="log"></div>
+    </div>
+
+    <div class="how-panel" id="howPanel"></div>
+  </div>
+</div>
+
+<script>
+// ─── State ───
+let stats = { allowed: 0, rejected: 0 };
+let bars = [];
+const MAX_BARS = 150;
+let autoTimer = null;
+let configured = false;
+
+// ─── API helpers ───
+async function api(path) {
+  const res = await fetch(path, { method: 'POST' });
+  return res.json();
+}
+
+// ─── Configure ───
+async function configure() {
+  const type = document.getElementById('algo').value;
+  const p1 = document.getElementById('param1').value;
+  const p2 = document.getElementById('param2').value;
+  const data = await api(`/api/create?type=${type}&param1=${p1}&param2=${p2}`);
+  if (data.error) { log(data.error, 'warn'); return; }
+  configured = true;
+  stats = { allowed: 0, rejected: 0 };
+  bars = [];
+  updateStats();
+  renderBars();
+  log(`Configured: ${data.name} (${data.desc})`, 'info');
+}
+
+// ─── Send single ───
+async function sendOne() {
+  if (!configured) { log('Configure a limiter first!', 'warn'); return; }
+  const type = document.getElementById('algo').value;
+  const data = await api(`/api/acquire?type=${type}`);
+  if (data.error) { log(data.error, 'warn'); return; }
+  recordResult(data.allowed);
+  log(`Request #${stats.allowed + stats.rejected}: ${data.allowed ? 'ALLOWED' : 'REJECTED'}`, data.allowed ? 'allowed' : 'rejected');
+}
+
+// ─── Burst ───
+async function sendBurst() {
+  if (!configured) { log('Configure a limiter first!', 'warn'); return; }
+  const type = document.getElementById('algo').value;
+  const count = document.getElementById('burstCount').value;
+  const data = await api(`/api/burst?type=${type}&count=${count}`);
+  if (data.error) { log(data.error, 'warn'); return; }
+  const results = data.results;
+  let a = 0, r = 0;
+  for (const ok of results) {
+    if (ok) a++; else r++;
+    recordResult(ok);
+  }
+  log(`Burst of ${results.length}: ${a} allowed, ${r} rejected`, 'info');
+}
+
+// ─── Auto-fire ───
+function toggleAuto() {
+  if (autoTimer) {
+    clearInterval(autoTimer);
+    autoTimer = null;
+    document.getElementById('autoBtn').textContent = 'Start Auto-fire';
+    document.getElementById('autoBtn').classList.remove('btn-green');
+    document.getElementById('autoBtn').classList.add('btn-outline');
+    return;
+  }
+  if (!configured) { log('Configure a limiter first!', 'warn'); return; }
+  const interval = parseInt(document.getElementById('autoInterval').value) || 100;
+  document.getElementById('autoBtn').textContent = 'Stop';
+  document.getElementById('autoBtn').classList.remove('btn-outline');
+  document.getElementById('autoBtn').classList.add('btn-green');
+  autoTimer = setInterval(() => sendOne(), interval);
+}
+
+// ─── Reset ───
+async function resetLimiter() {
+  const type = document.getElementById('algo').value;
+  await api(`/api/reset?type=${type}`);
+  stats = { allowed: 0, rejected: 0 };
+  bars = [];
+  updateStats();
+  renderBars();
+  log('Limiter reset', 'info');
+}
+
+// ─── Benchmark ───
+async function runBenchmark() {
+  if (!configured) { log('Configure a limiter first!', 'warn'); return; }
+  const type = document.getElementById('algo').value;
+  const threads = document.getElementById('benchThreads').value;
+  const reqs = document.getElementById('benchReqs').value;
+  document.getElementById('benchBtn').textContent = 'Running...';
+  document.getElementById('benchBtn').disabled = true;
+  log(`Benchmark: ${threads} threads, ${Number(reqs).toLocaleString()} requests...`, 'bench');
+  const data = await api(`/api/benchmark?type=${type}&threads=${threads}&requests=${reqs}`);
+  document.getElementById('benchBtn').textContent = 'Run Benchmark';
+  document.getElementById('benchBtn').disabled = false;
+  if (data.error) { log(data.error, 'warn'); return; }
+  document.getElementById('benchResults').style.display = 'grid';
+  document.getElementById('bThroughput').textContent = Number(data.throughput).toLocaleString();
+  document.getElementById('bElapsed').textContent = data.elapsedMs.toFixed(1);
+  document.getElementById('bAllowed').textContent = Number(data.allowed).toLocaleString();
+  document.getElementById('bRejected').textContent = Number(data.rejected).toLocaleString();
+  log(`Benchmark done: ${Number(data.throughput).toLocaleString()} req/s, ${data.allowed} allowed, ${data.rejected} rejected in ${data.elapsedMs.toFixed(1)}ms`, 'bench');
+}
+
+// ─── Helpers ───
+function recordResult(allowed) {
+  if (allowed) stats.allowed++; else stats.rejected++;
+  bars.push(allowed);
+  if (bars.length > MAX_BARS) bars.shift();
+  updateStats();
+  renderBars();
+}
+
+function updateStats() {
+  document.getElementById('sAllowed').textContent = stats.allowed;
+  document.getElementById('sRejected').textContent = stats.rejected;
+  const total = stats.allowed + stats.rejected;
+  document.getElementById('sTotal').textContent = total;
+  document.getElementById('sRate').textContent = total === 0 ? '0%' : Math.round(stats.allowed / total * 100) + '%';
+}
+
+function renderBars() {
+  const chart = document.getElementById('barChart');
+  chart.innerHTML = '';
+  for (const ok of bars) {
+    const d = document.createElement('div');
+    d.className = 'bar ' + (ok ? 'allowed' : 'rejected');
+    d.style.height = ok ? '100%' : '30%';
+    chart.appendChild(d);
+  }
+}
+
+function log(msg, type) {
+  const el = document.getElementById('log');
+  const d = document.createElement('div');
+  d.className = 'log-entry log-' + (type || 'info');
+  const ts = new Date().toLocaleTimeString();
+  d.textContent = `[${ts}] ${msg}`;
+  el.appendChild(d);
+  el.scrollTop = el.scrollHeight;
+  // Limit log entries
+  while (el.children.length > 200) el.removeChild(el.firstChild);
+}
+
+// ─── Algorithm descriptions ───
+const algoData = {
+  fixed_window: {
+    labels: ['Max Requests', 'Window (ms)'],
+    defaults: [10, 2000],
+    info: '<strong>Fixed Window</strong> divides time into fixed intervals. A counter tracks requests per window and resets when the window expires.',
+    how: `<h2>How Fixed Window Works</h2>
+      <p>Time is divided into fixed intervals (e.g. every 1 second). A counter tracks how many requests arrive in the current window. Once the limit is hit, further requests are <strong>rejected</strong> until the next window starts.</p>
+      <ul>
+        <li class="pro">Simple to implement, O(1) memory</li>
+        <li class="pro">Low computational overhead</li>
+        <li class="con">Burst problem at window boundaries &mdash; a client can send 2x the limit across two adjacent windows</li>
+      </ul>`
+  },
+  token_bucket: {
+    labels: ['Bucket Size (max tokens)', 'Refill Rate (tokens/sec)'],
+    defaults: [10, 5],
+    info: '<strong>Token Bucket</strong> starts with a full bucket. Tokens refill at a steady rate. Each request costs 1 token. Empty bucket = rejected.',
+    how: `<h2>How Token Bucket Works</h2>
+      <p>A bucket holds up to N tokens. Tokens are added at a constant <em>refill rate</em>. Each request removes 1 token. If the bucket is empty, the request is rejected.</p>
+      <ul>
+        <li class="pro">Allows controlled bursts up to bucket capacity</li>
+        <li class="pro">Smooth sustained rate enforcement</li>
+        <li class="con">Requires tuning both bucket size and refill rate</li>
+      </ul>
+      <p>Try: Set bucket=5, refill=2/sec. Send a burst of 10 &mdash; 5 will pass. Wait 2.5s and try again.</p>`
+  },
+  leaky_bucket: {
+    labels: ['Bucket Capacity', 'Leak Rate (req/sec)'],
+    defaults: [10, 5],
+    info: '<strong>Leaky Bucket</strong> enqueues requests up to its capacity. The bucket "leaks" at a fixed rate. Full bucket = rejected.',
+    how: `<h2>How Leaky Bucket Works</h2>
+      <p>Requests fill a bucket. The bucket drains ("leaks") at a constant rate. If the bucket overflows, the request is rejected. This enforces a <strong>smooth, constant output rate</strong>.</p>
+      <ul>
+        <li class="pro">Produces the smoothest traffic pattern of all algorithms</li>
+        <li class="pro">Prevents any bursts from passing through</li>
+        <li class="con">Does not allow any burst tolerance &mdash; even short, harmless bursts are rejected</li>
+        <li class="con">Old requests might experience queuing delay</li>
+      </ul>`
+  },
+  sliding_window: {
+    labels: ['Max Requests', 'Window (ms)'],
+    defaults: [10, 2000],
+    info: '<strong>Sliding Window Log</strong> keeps a timestamp per request. Expired entries are evicted. The count of remaining entries must be below the limit.',
+    how: `<h2>How Sliding Window Log Works</h2>
+      <p>Every request timestamp is stored in a log. When a new request arrives, entries older than the window are removed. If the remaining count is below the limit, the request is allowed.</p>
+      <ul>
+        <li class="pro">No boundary-burst problem (unlike fixed window)</li>
+        <li class="pro">Most precise rate limiting</li>
+        <li class="con">O(n) memory &mdash; stores one timestamp per request in the window</li>
+        <li class="con">Slower under high throughput due to log traversal</li>
+      </ul>`
+  }
+};
+
+function onAlgoChange() {
+  const type = document.getElementById('algo').value;
+  const d = algoData[type];
+  document.getElementById('lbl1').textContent = d.labels[0];
+  document.getElementById('lbl2').textContent = d.labels[1];
+  document.getElementById('param1').value = d.defaults[0];
+  document.getElementById('param2').value = d.defaults[1];
+  document.getElementById('algoInfo').innerHTML = d.info;
+  document.getElementById('howPanel').innerHTML = d.how;
+}
+
+// Init
+onAlgoChange();
+log('Select an algorithm and click Configure to begin.', 'info');
+</script>
+</body>
+</html>
